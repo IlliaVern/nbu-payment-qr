@@ -41,7 +41,7 @@ docs/            # Image for README.md
 - Use only made-up payment details in code, tests and docs, except for the official NBU samples
 - Comments explain why, not what. Blank lines separate the logical steps of a function
 - For a user-visible change, update README.md and CHANGELOG.md
-- `"private": true` in package.json prevents publishing by accident. Remove it only for the first release
+- Only the maintainer publishes: `pnpm publish` from a clean `main`, then a `vX.Y.Z` tag. A published version number can never be reused
 
 ## The NBU standard
 
