@@ -232,6 +232,8 @@ Texts can contain only characters that exist in Windows-1251. The library change
 
 Report bugs and bank app problems in [GitHub issues](https://github.com/IlliaVern/nbu-payment-qr/issues). **Don't post real names, IBANs, tax IDs, payment links or QR codes**: a link or code contains all the payment details.
 
+Report security problems privately through [GitHub's vulnerability reporting](https://github.com/IlliaVern/nbu-payment-qr/security/advisories/new), not in a public issue.
+
 To work on the code, you need Node.js 24 or later and pnpm:
 
 ```bash
