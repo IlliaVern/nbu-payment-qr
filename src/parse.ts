@@ -1,16 +1,15 @@
-/// <reference lib="esnext.temporal" preserve="true" />
 import { PaymentError } from './errors.ts';
 import {
   EDITABLE_BITS,
   ENCODING_CODES,
   PREFIXES,
-  TIME_ZONE,
   TRANSFER_CODES,
   type CommonDetails,
   type EditableField,
   type TextEncoding,
   type TransferType,
 } from './format.ts';
+import { parseKyivTime } from './time.ts';
 import { normalizeAmount } from './validate.ts';
 
 interface ParsedCommon extends CommonDetails {
@@ -31,8 +30,8 @@ export interface ParsedPayment003 extends ParsedCommon {
   display?: string;
   /** Missing if the link leaves the choice to the bank app. */
   editable?: EditableField[];
-  expiresAt?: Temporal.Instant;
-  createdAt?: Temporal.Instant;
+  expiresAt?: Date;
+  createdAt?: Date;
 }
 
 export type ParsedPayment = ParsedPayment002 | ParsedPayment003;
@@ -107,16 +106,11 @@ function parseLockMask(mask: string): EditableField[] {
   return (Object.keys(EDITABLE_BITS) as EditableField[]).filter((name) => !(bits & (1 << EDITABLE_BITS[name])));
 }
 
-function parseDateTime(value: string, field: string): Temporal.Instant {
-  const [, year, month, day, hour, minute, second] = value.match(/^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/) ?? [];
+function parseDateTime(value: string, field: string): Date {
+  const date = parseKyivTime(value);
+  if (!date) throw invalid(`unreadable ${field}`, field);
 
-  try {
-    return Temporal.PlainDateTime.from(`20${year}-${month}-${day}T${hour}:${minute}:${second}`)
-      .toZonedDateTime(TIME_ZONE)
-      .toInstant();
-  } catch {
-    throw invalid(`unreadable ${field}`, field);
-  }
+  return date;
 }
 
 /**
@@ -131,9 +125,10 @@ export function parsePaymentLink(link: string): ParsedPayment {
   if (typeof link !== 'string') throw invalid('it must be a string');
 
   const { format, encoding, fields } = decodeFields(link);
-  const [, , , transferCode, , recipientName = '', iban = '', amount = '', taxId = ''] = fields;
-  const [category, reference, purpose = ''] = fields.slice(9);
-  const [display, lockMask, expiry, creation] = fields.slice(12);
+  const [
+    , , , transferCode, , recipientName = '', iban = '', amount = '', taxId = '',
+    category, reference, purpose = '', display, lockMask, expiry, creation,
+  ] = fields;
 
   const transfer = findKey(TRANSFER_CODES, transferCode, 'transfer');
   if (format === '002' && transfer !== 'regular') {

@@ -3,15 +3,16 @@ import {
   EDITABLE_BITS,
   ENCODING_CODES,
   PREFIXES,
-  TIME_ZONE,
   TRANSFER_CODES,
   type EditableField,
   type PaymentDetails,
+  type PaymentDetails002,
   type PaymentDetails003,
   type TextEncoding,
 } from './format.ts';
 import { encodeWindows1251, normalizeText } from './text.ts';
-import { checkOptions, normalizeAmount, requireString, validateIban, validateTaxId } from './validate.ts';
+import { formatKyivTime } from './time.ts';
+import { checkOptions, lookUp, normalizeAmount, requireString, validateIban, validateTaxId } from './validate.ts';
 
 const MAX_NAME_LENGTH = 140;
 const MAX_PURPOSE_LENGTH = 420;
@@ -20,26 +21,39 @@ const MAX_REFERENCE_LENGTH = 35;
 const MAX_ENCODED_LENGTH = 475;
 const DEFAULT_CATEGORY = 'OTHR/OTHR'; // Privat24 is reported to reject an empty one
 
-const COMMON_KEYS = ['format', 'recipientName', 'iban', 'taxId', 'isIdCard', 'purpose', 'amount'];
-const KEYS_003 = ['transfer', 'encoding', 'category', 'reference', 'display', 'editable', 'expiresAt', 'createdAt'];
+// The standard writes years with two digits. In winter, Kyiv is 2 hours ahead of UTC
+const MIN_TIMESTAMP = Date.parse('2000-01-01T00:00:00+02:00');
+const END_TIMESTAMP = Date.parse('2100-01-01T00:00:00+02:00');
+
+const COMMON_KEYS = [
+  'format',
+  'recipientName',
+  'iban',
+  'taxId',
+  'isIdCard',
+  'purpose',
+  'amount',
+] satisfies (keyof PaymentDetails002)[];
+const KEYS_003 = [
+  'transfer',
+  'encoding',
+  'category',
+  'reference',
+  'display',
+  'editable',
+  'expiresAt',
+  'createdAt',
+] satisfies Exclude<keyof PaymentDetails003, keyof PaymentDetails002>[];
 
 /** An ignored option could leave a payment unlocked, so unknown ones are errors. */
-function checkKeys(details: object, format: '002' | '003'): void {
+function checkKeys(details: PaymentDetails): void {
   checkOptions(details, [...COMMON_KEYS, ...KEYS_003]);
 
   // Not Object.entries: it would miss the getters of a class
-  const extra = KEYS_003.find((key) => (details as Record<string, unknown>)[key] !== undefined);
-  if (format === '002' && extra !== undefined) {
+  const extra = KEYS_003.find((key) => (details as PaymentDetails003)[key] !== undefined);
+  if (details.format !== '003' && extra !== undefined) {
     throw new PaymentError('UNSUPPORTED', `${extra} is supported only with format 003`, extra);
   }
-}
-
-function lookUp<T>(table: Record<string, T>, value: unknown, field: string): T {
-  if (typeof value !== 'string' || !Object.hasOwn(table, value)) {
-    throw new PaymentError('INVALID', `Invalid ${field}. Use: ${Object.keys(table).join(', ')}`, field);
-  }
-
-  return table[value]!;
 }
 
 function buildLockMask(editable: readonly EditableField[] | undefined): string {
@@ -57,30 +71,25 @@ function buildLockMask(editable: readonly EditableField[] | undefined): string {
   return mask.toString(16).toUpperCase().padStart(4, '0');
 }
 
-function toInstant(value: unknown, field: string): Temporal.Instant | undefined {
+function toDate(value: unknown, field: string): Date | undefined {
   if (value === undefined) return undefined;
-  if (value instanceof Temporal.Instant) return value;
 
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return Temporal.Instant.fromEpochMilliseconds(value.getTime());
+  let timestamp: unknown;
+  if (value instanceof Date) {
+    timestamp = value.getTime();
+  } else if (typeof value === 'object' && value !== null && 'epochMilliseconds' in value) {
+    timestamp = value.epochMilliseconds;
   }
 
-  throw new PaymentError('INVALID', `${field} must be a valid Date or Temporal.Instant`, field);
-}
+  if (typeof timestamp !== 'number' || Number.isNaN(timestamp)) {
+    throw new PaymentError('INVALID', `${field} must be a valid Date or Temporal.Instant`, field);
+  }
 
-/** YYMMDDHHMMSS in Kyiv time. */
-function formatDateTime(instant: Temporal.Instant | undefined, field: string): string {
-  if (!instant) return '';
-
-  const dateTime = instant.toZonedDateTimeISO(TIME_ZONE).toPlainDateTime();
-  if (dateTime.year < 2000 || dateTime.year > 2099) {
+  if (timestamp < MIN_TIMESTAMP || timestamp >= END_TIMESTAMP) {
     throw new PaymentError('INVALID', `${field} must be between the years 2000 and 2099`, field);
   }
 
-  return dateTime
-    .toString({ fractionalSecondDigits: 0, roundingMode: 'trunc' })
-    .replace(/\D/g, '')
-    .slice(2);
+  return new Date(timestamp);
 }
 
 function checkReference(value: unknown): string {
@@ -92,7 +101,7 @@ function checkReference(value: unknown): string {
   if (!/^[\x20-\x7e]+$/.test(reference) || reference.trim() !== reference) {
     throw new PaymentError(
       'INVALID',
-      'reference must have only Latin letters, digits and basic punctuation',
+      'reference must have only Latin letters, digits and basic punctuation, and no spaces at the ends',
       'reference',
     );
   }
@@ -108,7 +117,7 @@ function checkReference(value: unknown): string {
   return reference;
 }
 
-function build003Fields(details: PaymentDetails003, amount: string, now: Temporal.Instant) {
+function build003Fields(details: PaymentDetails003, amount: string, now: Date) {
   const { transfer = 'regular', encoding = 'utf-8', category = DEFAULT_CATEGORY, editable, display } = details;
 
   if (typeof category !== 'string' || !/^[A-Z0-9]{4}\/[A-Z0-9]{4}$/.test(category)) {
@@ -124,25 +133,26 @@ function build003Fields(details: PaymentDetails003, amount: string, now: Tempora
     throw new PaymentError('REQUIRED', 'The amount is locked but not set. Set it or make it editable', 'amount');
   }
 
-  const expiresAt = toInstant(details.expiresAt, 'expiresAt');
-  if (expiresAt && Temporal.Instant.compare(expiresAt, now) <= 0) {
+  const expiresAt = toDate(details.expiresAt, 'expiresAt');
+  if (expiresAt && expiresAt <= now) {
     throw new PaymentError('EXPIRED', 'expiresAt has already passed', 'expiresAt');
   }
 
-  const createdAt = toInstant(details.createdAt, 'createdAt');
-  if (expiresAt && createdAt && Temporal.Instant.compare(createdAt, expiresAt) > 0) {
+  const createdAt = toDate(details.createdAt, 'createdAt');
+  if (expiresAt && createdAt && createdAt > expiresAt) {
     throw new PaymentError('INVALID', 'createdAt is later than expiresAt', 'createdAt');
   }
 
   return {
+    encoding,
     encodingCode: lookUp(ENCODING_CODES, encoding, 'encoding'),
     transferCode: lookUp(TRANSFER_CODES, transfer, 'transfer'),
     category,
     reference: checkReference(details.reference),
     display: display === undefined ? '' : normalizeText(display, 'display', MAX_DISPLAY_LENGTH),
     lockMask,
-    expiry: formatDateTime(expiresAt, 'expiresAt'),
-    creation: formatDateTime(createdAt, 'createdAt'),
+    expiry: expiresAt ? formatKyivTime(expiresAt) : '',
+    creation: createdAt ? formatKyivTime(createdAt) : '',
   };
 }
 
@@ -162,13 +172,14 @@ function encodeLink(format: '002' | '003', fields: string[], encoding: TextEncod
 }
 
 /** Separate from createPaymentLink so that tests can set the clock. */
-export function buildLink(details: PaymentDetails, now: Temporal.Instant): string {
+export function buildLink(details: PaymentDetails, now: Date): string {
   if (typeof details !== 'object' || details === null) {
     throw new PaymentError('INVALID', 'The payment details must be an object');
   }
 
-  const format = lookUp({ '002': '002', '003': '003' } as const, details.format ?? '002', 'format');
-  checkKeys(details, format);
+  const { format = '002' } = details;
+  lookUp(PREFIXES, format, 'format');
+  checkKeys(details);
 
   const recipient = normalizeText(details.recipientName, 'recipientName', MAX_NAME_LENGTH);
   const { iban, taxId, isIdCard } = details;
@@ -223,7 +234,7 @@ export function buildLink(details: PaymentDetails, now: Temporal.Instant): strin
       extra.creation,
       '', // Electronic signature (reserved)
     ],
-    details.encoding ?? 'utf-8',
+    extra.encoding,
   );
 }
 
@@ -232,5 +243,5 @@ export function buildLink(details: PaymentDetails, now: Temporal.Instant): strin
  * @throws {PaymentError}
  */
 export function createPaymentLink(details: PaymentDetails): string {
-  return buildLink(details, Temporal.Now.instant());
+  return buildLink(details, new Date());
 }

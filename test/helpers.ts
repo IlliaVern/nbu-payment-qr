@@ -25,7 +25,7 @@ export function scanPng(file: Buffer): string {
   return decodeQR({ width, height, data }, { timeLimit: Infinity });
 }
 
-export function assertPaymentError(run: () => unknown, code: PaymentErrorCode, field?: string, label?: string): void {
+export function assertPaymentError(run: () => unknown, code: PaymentErrorCode, field?: string, label = ''): void {
   assert.throws(
     run,
     (error) => {

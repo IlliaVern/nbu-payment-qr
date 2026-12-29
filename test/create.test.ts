@@ -4,8 +4,8 @@ import { buildLink } from '../src/create.ts';
 import { createPaymentLink, type EditableField, type PaymentDetails, type PaymentDetails003 } from '../src/index.ts';
 import { assertPaymentError, decode, DETAILS } from './helpers.ts';
 
-const NOW = Temporal.Instant.from('2026-06-15T12:00:00Z');
-const kyiv = (dateTime: string) => Temporal.PlainDateTime.from(dateTime).toZonedDateTime('Europe/Kyiv').toInstant();
+const NOW = new Date('2026-06-15T12:00:00Z');
+const later = (date: Date, milliseconds: number) => new Date(date.getTime() + milliseconds);
 
 const create002 = (changes: Record<string, unknown> = {}) => createPaymentLink({ ...DETAILS, ...changes } as PaymentDetails);
 const create003 = (changes: Record<string, unknown> = {}) =>
@@ -37,7 +37,7 @@ test('format 003 has 17 fields in order', () => {
 test('every option of format 003 lands in its own field', () => {
   const fields = decode(create003({
     transfer: 'any', category: 'SUPP/GDDS', reference: 'INV-12', display: 'Дякуємо!', editable: ['amount'],
-    expiresAt: kyiv('2027-01-02T03:04:05'), createdAt: kyiv('2026-11-12T13:14:15.999'),
+    expiresAt: new Date('2027-01-02T03:04:05+02:00'), createdAt: new Date('2026-11-12T13:14:15.999+02:00'),
   }));
 
   assert.equal(fields[3], 'XCT');
@@ -60,11 +60,11 @@ test('reproduces the official example, except for the reserved signature field',
       reference: '1225102576',
       display: '?<InstrForCdtrAgt><InstrInf>MerchID:01234-TermId:43210</InstrInf></InstrForCdtrAgt>',
       editable: [],
-      expiresAt: kyiv('2025-03-21T12:00:00'),
-      createdAt: kyiv('2025-01-29T12:00:00'),
+      expiresAt: new Date('2025-03-21T12:00:00+02:00'),
+      createdAt: new Date('2025-01-29T12:00:00+02:00'),
       encoding: 'windows-1251',
     },
-    kyiv('2025-02-01T00:00:00'),
+    new Date('2025-02-01T00:00:00+02:00'),
   );
 
   // The example has the placeholder "RFU" where the rules want an empty field
@@ -115,29 +115,41 @@ test('a locked amount must be set', () => {
   assert.equal(decode(create003({ amount: null }))[7], '');
 });
 
-test('dates are written in Kyiv time, also in summer', () => {
-  const createdAt = (value: unknown) => decode(create003({ createdAt: value }))[15];
-  assert.equal(createdAt(new Date('2026-01-15T12:00:00Z')), '260115140000');
-  assert.equal(createdAt(Temporal.Instant.from('2026-07-15T12:00:00Z')), '260715150000');
-  assert.equal(createdAt(new Date('2025-12-31T22:30:00Z')), '260101003000');
+test('dates can be a Temporal.Instant', () => {
+  // Node.js 24 has no Temporal. The real one also has a getter in its prototype
+  class Instant {
+    get epochMilliseconds() {
+      return Date.parse('2026-07-15T12:00:00Z');
+    }
+  }
+  assert.equal(decode(create003({ createdAt: new Instant() }))[15], '260715150000');
+});
+
+test('dates are limited to the years 2000 to 2099 in Kyiv', () => {
+  const first = new Date('2000-01-01T00:00:00+02:00');
+  const end = new Date('2100-01-01T00:00:00+02:00');
+  assert.equal(decode(create003({ createdAt: first }))[15], '000101000000');
+  assert.equal(decode(create003({ createdAt: later(end, -1) }))[15], '991231235959');
+  assertPaymentError(() => create003({ createdAt: later(first, -1) }), 'INVALID', 'createdAt');
+  assertPaymentError(() => create003({ createdAt: end }), 'INVALID', 'createdAt');
 });
 
 test('expiresAt must be in the future', () => {
-  assert.equal(decode(create003({ expiresAt: NOW.add({ seconds: 1 }) }))[14], '260615150001');
+  assert.equal(decode(create003({ expiresAt: later(NOW, 1000) }))[14], '260615150001');
   assertPaymentError(() => create003({ expiresAt: NOW }), 'EXPIRED', 'expiresAt');
   const expiresAt = new Date(Date.now() - 1000);
   assertPaymentError(() => createPaymentLink({ ...DETAILS, format: '003', expiresAt }), 'EXPIRED', 'expiresAt');
 });
 
 test('an invoice cannot be created after it expires', () => {
-  const expiresAt = NOW.add({ hours: 1 });
-  assertPaymentError(() => create003({ expiresAt, createdAt: expiresAt.add({ seconds: 1 }) }), 'INVALID', 'createdAt');
+  const expiresAt = later(NOW, 3_600_000);
+  assertPaymentError(() => create003({ expiresAt, createdAt: later(expiresAt, 1) }), 'INVALID', 'createdAt');
   create003({ expiresAt, createdAt: expiresAt });
 });
 
 test('unusable dates are rejected', () => {
   assertPaymentError(() => create003({ createdAt: new Date('1999-06-01') }), 'INVALID', 'createdAt'); // Would read as 2099
-  for (const value of ['2030-01-31', 1893456000000, null, new Date('nonsense'), new Date('2150-01-01')]) {
+  for (const value of ['2030-01-31', 1893456000000, null, new Date('nonsense'), new Date('2150-01-01'), {}, { epochMilliseconds: '1893456000000' }, { epochMilliseconds: NaN }]) {
     assertPaymentError(() => create003({ expiresAt: value }), 'INVALID', 'expiresAt', String(value));
     assertPaymentError(() => create003({ createdAt: value }), 'INVALID', 'createdAt', String(value));
   }
@@ -165,8 +177,8 @@ test('options are never ignored silently', () => {
 
 test('invalid choices are rejected', () => {
   for (const [key, value] of [
-    ['format', '001'], ['format', 3], ['transfer', 'fast'], ['transfer', 'toString'], ['encoding', 'koi8-u'], ['isIdCard', 'false'],
-    ['category', ''], ['category', 'OTHR'], ['category', 'othr/othr'], ['category', 'OTHR/OTHR\n'], ['category', null],
+    ['format', '001'], ['format', 3], ['format', null], ['transfer', 'fast'], ['transfer', 'toString'], ['transfer', ['any']], ['encoding', 'koi8-u'], ['isIdCard', 'false'],
+    ['category', ''], ['category', 'OTHR'], ['category', 'othr/othr'], ['category', 'OTHR/OTHR\n'], ['category', null], ['category', ['OTHR/OTHR']],
   ] as const) {
     assertPaymentError(() => create003({ [key]: value }), 'INVALID', key, `${key} ${value}`);
   }
@@ -189,6 +201,7 @@ test('text keeps to the characters the standard allows', () => {
 test('required details must be there', () => {
   for (const field of ['recipientName', 'iban', 'taxId', 'purpose']) {
     assertPaymentError(() => create002({ [field]: undefined }), 'REQUIRED', field);
+    assertPaymentError(() => create002({ [field]: null }), 'REQUIRED', field);
     assertPaymentError(() => create002({ [field]: '' }), 'REQUIRED', field);
     assertPaymentError(() => create002({ [field]: 5 }), 'INVALID', field);
   }

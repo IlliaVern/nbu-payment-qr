@@ -23,6 +23,7 @@ src/
 ├── parse.ts     # parsePaymentLink
 ├── validate.ts  # IBAN, tax ID and amount
 ├── text.ts      # Allowed characters, Windows-1251
+├── time.ts      # Dates in Kyiv time
 ├── symbol.ts    # QR symbol within the allowed versions
 ├── badge.ts     # Geometry of the hryvnia sign
 ├── png.ts, svg.ts
@@ -33,7 +34,7 @@ docs/            # Image for README.md
 
 ## Rules
 
-- Node.js 26+, ES modules, TypeScript that Node can strip: no enums, namespaces or parameter properties. Import with the `.ts` extension
+- Node.js 24+, so no `Temporal` in the code, although callers may pass a `Temporal.Instant`. ES modules, TypeScript that Node can strip: no enums, namespaces or parameter properties. Import with the `.ts` extension
 - Keep `qr` the only runtime dependency. It is pinned to an exact version because it is still 0.x; tests also use its decoder
 - Every input error is a `PaymentError` with a code and a field. Codes and fields are public API: changing one is a breaking change
 - Check types at run time too, because JavaScript callers and parsed JSON skip TypeScript. Never ignore or silently correct a value that changes the payment: throw

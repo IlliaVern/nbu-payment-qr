@@ -22,7 +22,7 @@ This is an independent project. It is not affiliated with or endorsed by the Nat
 npm install nbu-payment-qr
 ```
 
-It needs Node.js 26 or later and is an ES module. TypeScript projects need TypeScript 6 or later and `@types/node` 26 or later.
+It needs Node.js 24 or later and is an ES module. TypeScript projects need TypeScript 5.8 or later and `@types/node` 24 or later.
 
 ## Quick start
 
@@ -91,8 +91,8 @@ Format 002 is the default because more bank apps support it. Format 003 has thes
 | Property | Description |
 |---|---|
 | `editable` | Fields the payer may change: `recipientName`, `iban`, `amount`, `taxId`, `category`, `purpose`, `display`. All others are locked, so `[]` locks everything. Without this option, the bank app decides |
-| `expiresAt` | `Date` or `Temporal.Instant` in the future |
-| `createdAt` | `Date` or `Temporal.Instant`, when the invoice was created. Not later than `expiresAt` |
+| `expiresAt` | `Date` in the future |
+| `createdAt` | `Date` when the invoice was created. Not later than `expiresAt` |
 | `transfer` | `'regular'` (default), `'instant'` or `'any'` |
 | `reference` | Invoice ID, up to 35 Latin letters, digits and punctuation marks |
 | `display` | Text shown to the payer but not sent with the payment, up to 140 characters |
@@ -109,7 +109,7 @@ createPaymentLink({
 });
 ```
 
-Dates are written in Kyiv time without an offset. In the hour that repeats when clocks go back in autumn, a time can be read as one hour earlier.
+Both dates can also be a `Temporal.Instant`, which Node.js has since version 26. Dates are written in Kyiv time without an offset. In the hour that repeats when clocks go back in autumn, a time can be read as one hour earlier.
 
 Bank apps may ignore locks and expiry dates. Always check the amount you actually received.
 
@@ -127,7 +127,7 @@ Both functions accept only NBU payment links, because the ₴ sign marks a payme
 
 ### `parsePaymentLink(link): ParsedPayment`
 
-Reads a link in either format. It accepts small deviations from the standard that other generators make, but not links that were cut short.
+Reads a link in either format and returns dates as `Date`. It accepts small deviations from the standard that other generators make, but not links that were cut short.
 
 - It doesn't check the IBAN, tax ID, texts or expiry date. To check them, pass the result to `createPaymentLink`.
 - A tax ID with 9 digits is returned with `isIdCard: true`, although it could also be a tax ID with a digit missing.
@@ -175,7 +175,7 @@ Texts can contain only characters that exist in Windows-1251. The library change
 
 Report bugs and bank app problems in [GitHub issues](https://github.com/IlliaVern/nbu-payment-qr/issues). **Don't post real names, IBANs, tax IDs, payment links or QR codes**: a link or code contains all the payment details.
 
-To work on the code, you need Node.js 26 and pnpm:
+To work on the code, you need Node.js 24 or later and pnpm:
 
 ```bash
 pnpm install

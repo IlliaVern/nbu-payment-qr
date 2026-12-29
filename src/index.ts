@@ -1,6 +1,7 @@
 export { createPaymentLink } from './create.ts';
 export { PaymentError, type PaymentErrorCode } from './errors.ts';
 export type {
+  DateInput,
   EditableField,
   PaymentDetails,
   PaymentDetails002,

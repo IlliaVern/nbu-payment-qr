@@ -1,6 +1,7 @@
 import encodeQR from 'qr';
 import { PaymentError } from './errors.ts';
 import { parsePaymentLink } from './parse.ts';
+import { lookUp } from './validate.ts';
 
 /** `M` restores about 15% of a damaged code, `Q` about 25%. */
 export type ErrorCorrection = 'M' | 'Q';
@@ -16,7 +17,7 @@ const MIN_VERSION = 10;
 const MAX_VERSION = 17;
 const QUIET_ZONE = 4;
 
-export function createSymbol(text: string, errorCorrection: ErrorCorrection = 'M'): QrSymbol {
+export function createSymbol(text: string, errorCorrection: ErrorCorrection): QrSymbol {
   const options = { ecc: LEVELS[errorCorrection], border: QUIET_ZONE };
 
   let matrix: boolean[][];
@@ -45,10 +46,7 @@ function tooLong(): PaymentError {
 export function createPaymentSymbol(link: string, errorCorrection: ErrorCorrection = 'M'): QrSymbol {
   const { format } = parsePaymentLink(link);
 
-  if (errorCorrection !== 'M' && errorCorrection !== 'Q') {
-    throw new PaymentError('INVALID', 'Invalid errorCorrection. Use: M, Q', 'errorCorrection');
-  }
-
+  lookUp(LEVELS, errorCorrection, 'errorCorrection');
   if (format === '002' && errorCorrection !== 'M') {
     throw new PaymentError('UNSUPPORTED', 'Format 002 allows only error correction M', 'errorCorrection');
   }

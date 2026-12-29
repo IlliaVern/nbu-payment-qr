@@ -1,4 +1,3 @@
-/// <reference lib="esnext.temporal" preserve="true" />
 // Spec: NBU Board Resolution No. 97 of 19.08.2025, annexes 1, 3 (format 002) and 4 (format 003)
 // https://bank.gov.ua/admin_uploads/law/19082025_97.pdf
 
@@ -8,7 +7,6 @@ export type TextEncoding = 'utf-8' | 'windows-1251';
 export type EditableField = 'recipientName' | 'iban' | 'amount' | 'taxId' | 'category' | 'purpose' | 'display';
 
 export const PREFIXES = { '002': 'https://bank.gov.ua/qr/', '003': 'https://qr.bank.gov.ua/' } as const;
-export const TIME_ZONE = 'Europe/Kyiv'; // The standard names no time zone
 
 export const TRANSFER_CODES: Record<TransferType, string> = { regular: 'UCT', instant: 'ICT', any: 'XCT' };
 export const ENCODING_CODES: Record<TextEncoding, string> = { 'utf-8': '1', 'windows-1251': '2' };
@@ -24,6 +22,9 @@ export const EDITABLE_BITS: Record<EditableField, number> = {
   purpose: 12,
   display: 13,
 };
+
+/** A `Date`, or a `Temporal.Instant` where the runtime has it. */
+export type DateInput = Date | { readonly epochMilliseconds: number };
 
 export interface CommonDetails {
   /** Up to 140 characters. */
@@ -62,8 +63,8 @@ export interface PaymentDetails003 extends CommonDetails {
    */
   editable?: readonly EditableField[] | undefined;
   /** Must be in the future. Some bank apps ignore it. */
-  expiresAt?: Date | Temporal.Instant | undefined;
-  createdAt?: Date | Temporal.Instant | undefined;
+  expiresAt?: DateInput | undefined;
+  createdAt?: DateInput | undefined;
 }
 
 /** Format 002 is the default because more bank apps support it. */

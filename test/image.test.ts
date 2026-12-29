@@ -36,7 +36,7 @@ for (const [name, render] of Object.entries(RENDERERS)) {
   for (const { version, capacity, badge } of VERSIONS) {
     test(`${name}, version ${version}: scans, and the badge has the required size`, () => {
       const text = textOfLength(capacity);
-      const symbol = createSymbol(text);
+      const symbol = createSymbol(text, 'M');
       assert.equal(symbol.version, version);
       assert.equal(scanPng(render(symbol)), text);
 
@@ -51,7 +51,7 @@ for (const [name, render] of Object.entries(RENDERERS)) {
   }
 
   test(`${name}: the sign is upright and fits the circle the NBU allows for it`, () => {
-    const png = PNG.sync.read(render(fill(createSymbol('short'), false))); // Only the sign is dark
+    const png = PNG.sync.read(render(fill(createSymbol('short', 'M'), false))); // Only the sign is dark
     const center = png.width / 2;
     const isDark = (dx: number, dy: number) => png.data[((center + dy) * png.width + center + dx) * 4]! < 128;
 
@@ -71,7 +71,7 @@ for (const [name, render] of Object.entries(RENDERERS)) {
   });
 
   test(`${name}: every module outside the badge is in its place`, () => {
-    const symbol = createSymbol('short');
+    const symbol = createSymbol('short', 'M');
     const png = PNG.sync.read(render(symbol));
     const middle = symbol.matrix.length / 2;
     symbol.matrix.forEach((cells, row) => {
@@ -85,10 +85,10 @@ for (const [name, render] of Object.entries(RENDERERS)) {
 }
 
 test('codes never go below version 10 or above version 17', () => {
-  assert.equal(createSymbol('short').version, 10);
-  assert.equal(createSymbol('short').matrix.length, 57 + 4 * 2); // Version 10 and the quiet zone
-  assertPaymentError(() => createSymbol(textOfLength(505)), 'TOO_LONG');
-  assertPaymentError(() => createSymbol(textOfLength(5000)), 'TOO_LONG');
+  assert.equal(createSymbol('short', 'M').version, 10);
+  assert.equal(createSymbol('short', 'M').matrix.length, 57 + 4 * 2); // Version 10 and the quiet zone
+  assertPaymentError(() => createSymbol(textOfLength(505), 'M'), 'TOO_LONG');
+  assertPaymentError(() => createSymbol(textOfLength(5000), 'M'), 'TOO_LONG');
 });
 
 test('createQrPng and createQrSvg draw the link', () => {

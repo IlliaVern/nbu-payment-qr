@@ -13,6 +13,14 @@ export function requireString(value: unknown, field: string): string {
   return value;
 }
 
+export function lookUp<T>(table: Record<string, T>, value: unknown, field: string): T {
+  if (typeof value !== 'string' || !Object.hasOwn(table, value)) {
+    throw new PaymentError('INVALID', `Invalid ${field}. Use: ${Object.keys(table).join(', ')}`, field);
+  }
+
+  return table[value]!;
+}
+
 /** A misspelled option must not be ignored. */
 export function checkOptions(options: unknown, allowed: readonly string[]): void {
   if (typeof options !== 'object' || options === null) {

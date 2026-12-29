@@ -12,8 +12,8 @@ const FULL: PaymentDetails003 = {
   reference: 'INV-12',
   display: 'Дякуємо!',
   editable: ['amount', 'purpose'],
-  expiresAt: Temporal.Instant.from('2099-07-01T09:00:00Z'),
-  createdAt: Temporal.Instant.from('2026-01-01T10:00:00Z'),
+  expiresAt: new Date('2099-07-01T09:00:00Z'),
+  createdAt: new Date('2026-01-01T10:00:00Z'),
 };
 
 const encode = (lines: string[], prefix = 'https://qr.bank.gov.ua/', end = '\n') =>
@@ -33,11 +33,7 @@ test('reads back a format 002 link', () => {
 test('reads back every option of format 003', () => {
   const link = createPaymentLink(FULL);
   const payment = parsePaymentLink(link);
-  const { expiresAt, createdAt, ...rest } = payment as typeof FULL;
-  const { expiresAt: expectedExpiry, createdAt: expectedCreation, ...expected } = FULL;
-  assert.deepEqual(rest, expected);
-  assert.equal(String(expiresAt), String(expectedExpiry));
-  assert.equal(String(createdAt), String(expectedCreation));
+  assert.deepEqual(payment, FULL);
   assert.equal(createPaymentLink(payment), link);
 });
 
@@ -88,7 +84,7 @@ test('rejects anything that is not a payment link', () => {
     ` ${encode(LINES)}`,
     `${encode(LINES)}?a=1`,
     `${encode(LINES)}\n`,
-    `${encode(LINES)}${'A'.repeat(2000)}`,
+    withLine(11, 'a'.repeat(2000)),
     encode(['hello']),
     encode(LINES.slice(0, 15)),
     encode([...LINES, 'more']),
@@ -119,6 +115,12 @@ test('format 002 has only regular transfers', () => {
   const lines = LINES.slice(0, 13).with(1, '002');
   assert.equal(parsePaymentLink(encode(lines)).format, '002');
   assertPaymentError(() => parsePaymentLink(encode(lines.with(3, 'ICT'))), 'INVALID_LINK', 'transfer');
+});
+
+test('rejects a stray character at the end, which Base64 decoders ignore', () => {
+  const link = withLine(11, 'abc');
+  assert.equal((link.length - 'https://qr.bank.gov.ua/'.length) % 4, 0);
+  assertPaymentError(() => parsePaymentLink(`${link}A`), 'INVALID_LINK');
 });
 
 test('names the field it cannot read', () => {
