@@ -41,7 +41,7 @@ docs/            # Image for README.md
 - Use only made-up payment details in code, tests and docs, except for the official NBU samples
 - Comments explain why, not what. Blank lines separate the logical steps of a function
 - For a user-visible change, update README.md and CHANGELOG.md
-- Only the maintainer publishes: `pnpm publish` from a clean `main`, then a `vX.Y.Z` tag. A published version number can never be reused
+- Only the maintainer releases. Pushing a `vX.Y.Z` tag that matches package.json stages the version on npm (`publish.yml`), and it goes public after approval there. A published version number can never be reused
 
 ## The NBU standard
 
