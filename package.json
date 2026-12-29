@@ -1,6 +1,6 @@
 {
   "name": "nbu-payment-qr",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Payment links and QR codes in the National Bank of Ukraine (NBU) standard, formats 002 and 003, for Node.js backends",
   "keywords": [
     "nbu",
