@@ -50,7 +50,7 @@ docs/            # Image for README.md
 
 - 13 fields in format 002 and 17 in 003, each ending with LF, the last one included. Reserved fields stay empty but keep their line
 - Whole amounts have no decimals: `UAH3`, not `UAH3.00`
-- Text is in UTF-8 (encoding `1`) or Windows-1251 (`2`) in both formats. UTF-8 is the default here, because Windows-1251 has not been tested with bank apps
+- Text is in UTF-8 (encoding `1`) or Windows-1251 (`2`) in both formats. UTF-8 is the default here. Windows-1251 in format 002 is tested only with monobank and Privat24 on iOS
 - Text can have only characters that exist in Windows-1251, also when it is encoded in UTF-8
 - Data is Base64URL, max 475 bytes, after `https://bank.gov.ua/qr/` (002) or `https://qr.bank.gov.ua/` (003)
 - QR version 10-17. Error correction is M or Q in format 003. For format 002 the standard asks for the "optimal" level and rules out only L; using only M there is this library's choice
@@ -64,4 +64,6 @@ Format 003 only:
 - Fields 15 and 16 are `YYMMDDHHMMSS`. The rules name no time zone; this library uses Kyiv time
 - Field 17 (signature) is reserved and stays empty, although the official examples contain the placeholder `RFU`
 
-Bank support varies. Notes from tests on real phones: [nbu-qr-code-swift](https://github.com/skules777/nbu-qr-code-swift/blob/HEAD/docs/NBU-COMPLIANCE.md).
+The IBANs in the format 002 examples have wrong check digits, so this library rejects them. So does monobank, tested with example 1.
+
+Bank support varies. Our own results are in README.md. Notes from tests on real phones: [nbu-qr-code-swift](https://github.com/skules777/nbu-qr-code-swift/blob/HEAD/docs/NBU-COMPLIANCE.md).

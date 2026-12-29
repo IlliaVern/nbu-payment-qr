@@ -142,7 +142,7 @@ Attach the image like this instead of using a `data:` URL or an SVG, because man
 | `amount` | yes | Hryvnias, such as `1500` or `"150.50"`. `null` lets the payer enter the amount, so check values that come from a database or JSON |
 | `isIdCard` | no | `true` if `taxId` is a 9-digit ID card number |
 | `format` | no | `'002'` (default) or `'003'` |
-| `encoding` | no | `'utf-8'` (default) or `'windows-1251'`, which fits about twice as much Cyrillic. The standard allows both, but test it with bank apps first |
+| `encoding` | no | `'utf-8'` (default) or `'windows-1251'`, which fits about twice as much Cyrillic. See [Bank support](#bank-support) |
 
 Format 002 is the default because more bank apps support it. Format 003 has these extra options, all optional. Using one with format 002 is an error.
 
@@ -212,6 +212,13 @@ Every problem with the input throws a `PaymentError` with a `code`, a `message` 
 | `INVALID_LINK` | Not a readable NBU payment link |
 
 ## Bank support
+
+Tested by scanning format 002 codes on an iPhone with iOS 27.3.1 in December 2026, with the latest versions of the apps:
+
+| App | UTF-8 | Windows-1251 | Payer enters the amount |
+|---|---|---|---|
+| monobank | works | works | works |
+| Privat24 | works | works | works |
 
 Bank apps differ in which formats and options they support, and some ignore locks or expiry dates. Another project has published [notes from tests on real phones](https://github.com/skules777/nbu-qr-code-swift/blob/HEAD/docs/NBU-COMPLIANCE.md). Test your codes with the banks your clients use.
 
