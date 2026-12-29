@@ -27,19 +27,21 @@ test('validateTaxId accepts tax IDs, company codes and passport numbers', () => 
   validateTaxId('14360570'); // PrivatBank
   validateTaxId('31316718'); // Nova Poshta, uses the alternative weights
   validateTaxId('АА123456');
-  // Both sides of the 30-60 million range, which has its own weights
-  for (const code of ['29999993', '30000015', '59999994', '60000012']) validateTaxId(code);
+  validateTaxId('ІА123456'); // І is outside the range А-Я
+  // Both sides and the ends of the 30-60 million range, which has its own weights
+  for (const code of ['29999993', '30000015', '59999994', '60000006', '60000012']) validateTaxId(code);
   // The first remainder is 10, so there is a second pass
   for (const code of ['12345032', '12345261', '41234030', '41234144']) validateTaxId(code);
 });
 
 test('validateTaxId rejects typos and wrong formats', () => {
-  for (const code of ['1234567890', '14360571', '12345030']) {
+  for (const code of ['1234567890', '14360571', '12345030', '30000003']) {
     assertPaymentError(() => validateTaxId(code), 'CHECKSUM', 'taxId', code);
   }
 
   assertPaymentError(() => validateTaxId('123'), 'INVALID', 'taxId');
   assertPaymentError(() => validateTaxId('AA123456'), 'INVALID', 'taxId'); // Latin letters look the same
+  assertPaymentError(() => validateTaxId('А123456'), 'INVALID', 'taxId');
   assertPaymentError(() => validateTaxId(''), 'REQUIRED', 'taxId');
   assertPaymentError(() => validateTaxId(14360570 as never), 'INVALID', 'taxId'); // Would lose leading zeros
 });

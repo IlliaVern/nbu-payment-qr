@@ -50,9 +50,10 @@ docs/            # Image for README.md
 
 - 13 fields in format 002 and 17 in 003, each ending with LF, the last one included. Reserved fields stay empty but keep their line
 - Whole amounts have no decimals: `UAH3`, not `UAH3.00`
+- Text is in UTF-8 (encoding `1`) or Windows-1251 (`2`) in both formats. UTF-8 is the default here, because Windows-1251 has not been tested with bank apps
 - Text can have only characters that exist in Windows-1251, also when it is encoded in UTF-8
 - Data is Base64URL, max 475 bytes, after `https://bank.gov.ua/qr/` (002) or `https://qr.bank.gov.ua/` (003)
-- QR version 10-17, error correction M, or also Q in format 003
+- QR version 10-17. Error correction is M or Q in format 003. For format 002 the standard asks for the "optimal" level and rules out only L; using only M there is this library's choice
 - Printed modules should be at least 0.5 mm, which is a recommendation (annex 1, clause 18)
 - The hryvnia sign on a white circle is mandatory, and the size of the circle depends on the QR version
 

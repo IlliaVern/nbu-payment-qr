@@ -4,3 +4,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Follows the oldest supported Node.js, so that the code cannot use anything newer
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']

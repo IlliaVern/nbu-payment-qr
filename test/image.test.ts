@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Resvg } from '@resvg/resvg-js';
 import { PNG } from 'pngjs';
-import { createPaymentLink, createQrPng, createQrSvg } from '../src/index.ts';
+import { createPaymentLink, createQrPng, createQrSvg, PaymentError } from '../src/index.ts';
 import { renderPng } from '../src/png.ts';
 import { renderSvg } from '../src/svg.ts';
 import { createSymbol, type QrSymbol } from '../src/symbol.ts';
@@ -89,6 +89,14 @@ test('codes never go below version 10 or above version 17', () => {
   assert.equal(createSymbol('short', 'M').matrix.length, 57 + 4 * 2); // Version 10 and the quiet zone
   assertPaymentError(() => createSymbol(textOfLength(505), 'M'), 'TOO_LONG');
   assertPaymentError(() => createSymbol(textOfLength(5000), 'M'), 'TOO_LONG');
+});
+
+test('only a text that is too long is reported as TOO_LONG', () => {
+  assert.throws(() => createSymbol(textOfLength(5000), 'M'), (error) => {
+    return error instanceof PaymentError && error.code === 'TOO_LONG' && error.cause instanceof Error;
+  });
+  // Any other failure of qr is a bug, not a problem with the input
+  assert.throws(() => createSymbol(5 as never, 'M'), (error) => !(error instanceof PaymentError));
 });
 
 test('createQrPng and createQrSvg draw the link', () => {

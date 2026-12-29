@@ -10,6 +10,15 @@ const WINDOWS_1251 = new Map(
     .map((code) => [decoder.decode(Uint8Array.of(code)), code] as const),
 );
 
+/** The code point always, because a space or an invisible character cannot be recognized otherwise. */
+function describeCharacter(char: string): string {
+  const code = `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+
+  // Letters, digits, punctuation and symbols. The others could be invisible or change how a log looks
+  const isVisible = /[\p{L}\p{N}\p{P}\p{S}]/u.test(char);
+  return isVisible ? `${code} "${char}"` : code;
+}
+
 export function normalizeText(value: unknown, field: string, maxLength: number): string {
   // U+02BC, the Ukrainian letter apostrophe, is not in Windows-1251, but U+2019 is
   const text = requireString(value, field).normalize('NFC').replaceAll('\u02BC', '\u2019').trim();
@@ -22,7 +31,7 @@ export function normalizeText(value: unknown, field: string, maxLength: number):
   if (forbidden !== undefined) {
     throw new PaymentError(
       'FORBIDDEN_CHARACTER',
-      `${field} has a character the NBU standard does not allow: ${JSON.stringify(forbidden)}`,
+      `${field} has a character the NBU standard does not allow: ${describeCharacter(forbidden)}`,
       field,
     );
   }

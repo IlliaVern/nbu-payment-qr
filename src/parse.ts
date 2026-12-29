@@ -15,6 +15,7 @@ import { normalizeAmount } from './validate.ts';
 interface ParsedCommon extends CommonDetails {
   /** Two decimals, e.g. `"150.50"`, or null if the payer enters it. */
   amount: string | null;
+  encoding: TextEncoding;
 }
 
 export interface ParsedPayment002 extends ParsedCommon {
@@ -24,7 +25,6 @@ export interface ParsedPayment002 extends ParsedCommon {
 export interface ParsedPayment003 extends ParsedCommon {
   format: '003';
   transfer: TransferType;
-  encoding: TextEncoding;
   category?: string;
   reference?: string;
   display?: string;
@@ -142,6 +142,7 @@ export function parsePaymentLink(link: string): ParsedPayment {
     ...(/^\d{9}$/.test(taxId) && { isIdCard: true }),
     purpose,
     amount: parseAmount(amount),
+    encoding,
   };
 
   if (format === '002') return { format, ...common };
@@ -150,7 +151,6 @@ export function parsePaymentLink(link: string): ParsedPayment {
     format,
     ...common,
     transfer,
-    encoding,
     ...(category && { category }),
     ...(reference && { reference }),
     ...(display && { display }),

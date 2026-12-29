@@ -35,10 +35,12 @@ export interface CommonDetails {
   taxId: string;
   /** Set to true if `taxId` is a 9-digit ID card number. */
   isIdCard?: boolean | undefined;
-  /** The size limit of the whole link leaves room for about 115 Cyrillic or 230 Latin characters. */
+  /** The size limit of the whole link leaves room for about 115 Cyrillic (in UTF-8) or 230 Latin characters. */
   purpose: string;
   /** Hryvnias, e.g. `1500` or `"150.50"`. Use null to let the payer enter the amount. */
   amount: string | number | null;
+  /** `utf-8` by default. `windows-1251` fits about twice as much Cyrillic text. */
+  encoding?: TextEncoding | undefined;
 }
 
 export interface PaymentDetails002 extends CommonDetails {
@@ -49,8 +51,6 @@ export interface PaymentDetails003 extends CommonDetails {
   format: '003';
   /** `regular` by default. */
   transfer?: TransferType | undefined;
-  /** `utf-8` by default. `windows-1251` fits about twice as much Cyrillic text. */
-  encoding?: TextEncoding | undefined;
   /** ISO 20022 category and purpose codes, `OTHR/OTHR` by default. */
   category?: string | undefined;
   /** Invoice ID, up to 35 Latin letters, digits and punctuation marks. */

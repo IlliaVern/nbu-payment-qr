@@ -32,3 +32,32 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:coverage
       - run: pnpm check:package
+      # Outside the repository, so that nothing can come from its node_modules. TypeScript is the
+      # oldest version that README.md promises to support
+      - name: Use the packed package like a new project would
+        run: |
+          project=$(mktemp -d)
+          pnpm pack --pack-destination "$project"
+          cd "$project"
+          echo '{ "type": "module" }' > package.json
+          npm install --ignore-scripts --no-audit --no-fund ./*.tgz typescript@5.8.3 @types/node@24
+
+          cat > consumer.ts <<'EOF'
+          import assert from 'node:assert/strict';
+          import { createPaymentLink, createQrPng, parsePaymentLink, type PaymentDetails } from 'nbu-payment-qr';
+
+          const details: PaymentDetails = {
+            recipientName: 'ФОП Тест',
+            iban: 'UA273000010000000000000000001',
+            taxId: '1234567899',
+            purpose: 'Оплата за послуги',
+            amount: '150.50',
+          };
+          const link: string = createPaymentLink(details);
+          const png: Buffer = createQrPng(link);
+
+          assert.equal(parsePaymentLink(link).amount, '150.50');
+          assert.equal(png.toString('latin1', 1, 4), 'PNG');
+          EOF
+          npx --no-install tsc --noEmit --strict --module nodenext --target es2024 consumer.ts
+          node consumer.ts

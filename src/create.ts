@@ -33,10 +33,10 @@ const COMMON_KEYS = [
   'isIdCard',
   'purpose',
   'amount',
+  'encoding',
 ] satisfies (keyof PaymentDetails002)[];
 const KEYS_003 = [
   'transfer',
-  'encoding',
   'category',
   'reference',
   'display',
@@ -118,7 +118,7 @@ function checkReference(value: unknown): string {
 }
 
 function build003Fields(details: PaymentDetails003, amount: string, now: Date) {
-  const { transfer = 'regular', encoding = 'utf-8', category = DEFAULT_CATEGORY, editable, display } = details;
+  const { transfer = 'regular', category = DEFAULT_CATEGORY, editable, display } = details;
 
   if (typeof category !== 'string' || !/^[A-Z0-9]{4}\/[A-Z0-9]{4}$/.test(category)) {
     throw new PaymentError(
@@ -134,7 +134,8 @@ function build003Fields(details: PaymentDetails003, amount: string, now: Date) {
   }
 
   const expiresAt = toDate(details.expiresAt, 'expiresAt');
-  if (expiresAt && expiresAt <= now) {
+  // The link has no milliseconds, so it expires at the start of the second
+  if (expiresAt && Math.floor(expiresAt.getTime() / 1000) * 1000 <= now.getTime()) {
     throw new PaymentError('EXPIRED', 'expiresAt has already passed', 'expiresAt');
   }
 
@@ -143,16 +144,25 @@ function build003Fields(details: PaymentDetails003, amount: string, now: Date) {
     throw new PaymentError('INVALID', 'createdAt is later than expiresAt', 'createdAt');
   }
 
+  const expiry = expiresAt ? formatKyivTime(expiresAt) : '';
+  const creation = createdAt ? formatKyivTime(createdAt) : '';
+  // The link has no offset, so in the hour that repeats in autumn a later time can read as an earlier one
+  if (expiry && creation > expiry) {
+    throw new PaymentError(
+      'INVALID',
+      'createdAt would read as later than expiresAt, because the clocks in Kyiv go back between them',
+      'createdAt',
+    );
+  }
+
   return {
-    encoding,
-    encodingCode: lookUp(ENCODING_CODES, encoding, 'encoding'),
     transferCode: lookUp(TRANSFER_CODES, transfer, 'transfer'),
     category,
     reference: checkReference(details.reference),
     display: display === undefined ? '' : normalizeText(display, 'display', MAX_DISPLAY_LENGTH),
     lockMask,
-    expiry: expiresAt ? formatKyivTime(expiresAt) : '',
-    creation: createdAt ? formatKyivTime(createdAt) : '',
+    expiry,
+    creation,
   };
 }
 
@@ -177,9 +187,10 @@ export function buildLink(details: PaymentDetails, now: Date): string {
     throw new PaymentError('INVALID', 'The payment details must be an object');
   }
 
-  const { format = '002' } = details;
+  const { format = '002', encoding = 'utf-8' } = details;
   lookUp(PREFIXES, format, 'format');
   checkKeys(details);
+  const encodingCode = lookUp(ENCODING_CODES, encoding, 'encoding');
 
   const recipient = normalizeText(details.recipientName, 'recipientName', MAX_NAME_LENGTH);
   const { iban, taxId, isIdCard } = details;
@@ -196,7 +207,7 @@ export function buildLink(details: PaymentDetails, now: Date): string {
       [
         'BCD',
         '002',
-        '1', // UTF-8
+        encodingCode,
         'UCT',
         '', // BIC (reserved)
         recipient,
@@ -208,7 +219,7 @@ export function buildLink(details: PaymentDetails, now: Date): string {
         purpose,
         '', // Display text (reserved)
       ],
-      'utf-8',
+      encoding,
     );
   }
 
@@ -218,7 +229,7 @@ export function buildLink(details: PaymentDetails, now: Date): string {
     [
       'BCD',
       '003',
-      extra.encodingCode,
+      encodingCode,
       extra.transferCode,
       '', // Unique recipient ID (reserved)
       recipient,
@@ -234,7 +245,7 @@ export function buildLink(details: PaymentDetails, now: Date): string {
       extra.creation,
       '', // Electronic signature (reserved)
     ],
-    extra.encoding,
+    encoding,
   );
 }
 

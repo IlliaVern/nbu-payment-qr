@@ -26,7 +26,15 @@ const withLine = (index: number, value: string) => encode(LINES.with(index, valu
 test('reads back a format 002 link', () => {
   const link = createPaymentLink(DETAILS);
   const payment = parsePaymentLink(link);
-  assert.deepEqual(payment, { format: '002', ...DETAILS });
+  assert.deepEqual(payment, { format: '002', encoding: 'utf-8', ...DETAILS });
+  assert.equal(createPaymentLink(payment), link);
+});
+
+test('reads back a format 002 link in windows-1251, also when it would not fit in UTF-8', () => {
+  const details = { ...DETAILS, purpose: 'я'.repeat(200), encoding: 'windows-1251' } as const;
+  const link = createPaymentLink(details);
+  const payment = parsePaymentLink(link);
+  assert.deepEqual(payment, { format: '002', ...details });
   assert.equal(createPaymentLink(payment), link);
 });
 
@@ -65,6 +73,13 @@ test('reads links from other generators', () => {
   assert.deepEqual(parsePaymentLink(encode([LINES.join('\r\n')], undefined, '\r\n')), expected); // Windows line ends
   assert.deepEqual(parsePaymentLink(`${encode(LINES)}==`), expected); // Base64 padding
   assert.deepEqual(parsePaymentLink(withLine(16, 'RFU')), expected); // Placeholder from the official examples
+});
+
+test('reads data of the maximum size with Base64 padding', () => {
+  const purpose = 'a'.repeat(356 - Buffer.byteLength(`${LINES.with(11, '').join('\n')}\n`));
+  const link = withLine(11, purpose);
+  assert.equal(link.length - 'https://qr.bank.gov.ua/'.length, 475);
+  assert.equal(parsePaymentLink(`${link}==`).purpose, purpose);
 });
 
 test('does not check the values, but createPaymentLink does', () => {

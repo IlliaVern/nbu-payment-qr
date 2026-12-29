@@ -138,23 +138,23 @@ Attach the image like this instead of using a `data:` URL or an SVG, because man
 | `recipientName` | yes | Up to 140 characters |
 | `iban` | yes | `UA` and 27 digits, without spaces |
 | `taxId` | yes | A string: 10-digit tax ID, 8-digit company code or passport number |
-| `purpose` | yes | About 115 Cyrillic or 230 Latin characters, see [Limits](#limits) |
+| `purpose` | yes | About 115 Cyrillic (in UTF-8) or 230 Latin characters, see [Limits](#limits) |
 | `amount` | yes | Hryvnias, such as `1500` or `"150.50"`. `null` lets the payer enter the amount, so check values that come from a database or JSON |
 | `isIdCard` | no | `true` if `taxId` is a 9-digit ID card number |
 | `format` | no | `'002'` (default) or `'003'` |
+| `encoding` | no | `'utf-8'` (default) or `'windows-1251'`, which fits about twice as much Cyrillic. The standard allows both, but test it with bank apps first |
 
 Format 002 is the default because more bank apps support it. Format 003 has these extra options, all optional. Using one with format 002 is an error.
 
 | Property | Description |
 |---|---|
 | `editable` | Fields the payer may change: `recipientName`, `iban`, `amount`, `taxId`, `category`, `purpose`, `display`. All others are locked, so `[]` locks everything. Without this option, the bank app decides |
-| `expiresAt` | `Date` in the future |
+| `expiresAt` | `Date` in the future. Milliseconds are dropped, because the link has only whole seconds |
 | `createdAt` | `Date` when the invoice was created. Not later than `expiresAt` |
 | `transfer` | `'regular'` (default), `'instant'` or `'any'` |
 | `reference` | Invoice ID, up to 35 Latin letters, digits and punctuation marks |
 | `display` | Text shown to the payer but not sent with the payment, up to 140 characters |
 | `category` | ISO 20022 category and purpose codes, `'OTHR/OTHR'` by default |
-| `encoding` | `'utf-8'` (default) or `'windows-1251'`, which fits about twice as much Cyrillic |
 
 ```js
 createPaymentLink({
@@ -166,7 +166,7 @@ createPaymentLink({
 });
 ```
 
-Both dates can also be a `Temporal.Instant`, which Node.js has since version 26. Dates are written in Kyiv time without an offset. In the hour that repeats when clocks go back in autumn, a time can be read as one hour earlier.
+Both dates can also be a `Temporal.Instant`, which Node.js has since version 26. Dates are written in Kyiv time without an offset. In the hour that repeats when clocks go back in autumn, a time can be read as one hour earlier. If that would put `createdAt` after `expiresAt`, `createPaymentLink` throws `INVALID`.
 
 Bank apps may ignore locks and expiry dates. Always check the amount you actually received.
 
@@ -180,13 +180,14 @@ Drawing blocks the event loop: usually for under 15 ms, but for about 100 ms wit
 
 Option: `errorCorrection`, as above. The SVG has no fixed size and scales to its container.
 
-Both functions accept only NBU payment links, because the ₴ sign marks a payment code.
+Both functions accept only NBU payment links, because the ₴ sign marks a payment code. They don't check the payment details in the link. For a link from elsewhere, draw `createPaymentLink(parsePaymentLink(link))`, which also rejects expired links.
 
 ### `parsePaymentLink(link): ParsedPayment`
 
 Reads a link in either format and returns dates as `Date`. It accepts small deviations from the standard that other generators make, but not links that were cut short.
 
 - It doesn't check the IBAN, tax ID, texts or expiry date. To check them, pass the result to `createPaymentLink`.
+- Texts are returned unchanged, including any HTML, control characters and characters that change the text direction. Escape or clean them before you display or log them.
 - A tax ID with 9 digits is returned with `isIdCard: true`, although it could also be a tax ID with a digit missing.
 - Text in the reserved fields of format 002 is left out.
 - Links with the prefix of one particular bank, which format 003 allows, are not supported.
@@ -222,7 +223,7 @@ The standard allows 420 characters in the purpose, but all the details together 
 |---|---|
 | Cyrillic | 115 |
 | Latin | 230 |
-| Cyrillic, format 003 with `encoding: 'windows-1251'` | 240 |
+| Cyrillic with `encoding: 'windows-1251'` | 255 in format 002, 240 in format 003 |
 
 With `errorCorrection: 'Q'`, the details have to fit in 255 bytes (340 after encoding). `createPaymentLink` doesn't know which level you will use, so a longer link is created without an error, and `createQrPng` or `createQrSvg` then throws `TOO_LONG`.
 

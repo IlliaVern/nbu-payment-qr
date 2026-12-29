@@ -141,10 +141,24 @@ test('expiresAt must be in the future', () => {
   assertPaymentError(() => createPaymentLink({ ...DETAILS, format: '003', expiresAt }), 'EXPIRED', 'expiresAt');
 });
 
+test('expiresAt is compared as the link stores it, without milliseconds', () => {
+  const now = new Date('2026-06-15T12:00:00.500Z');
+  const create = (expiresAt: string) => buildLink({ ...DETAILS, format: '003', expiresAt: new Date(expiresAt) }, now);
+  assertPaymentError(() => create('2026-06-15T12:00:00.900Z'), 'EXPIRED', 'expiresAt');
+  assert.equal(decode(create('2026-06-15T12:00:01.000Z'))[14], '260615150001');
+});
+
 test('an invoice cannot be created after it expires', () => {
   const expiresAt = later(NOW, 3_600_000);
   assertPaymentError(() => create003({ expiresAt, createdAt: later(expiresAt, 1) }), 'INVALID', 'createdAt');
   create003({ expiresAt, createdAt: expiresAt });
+});
+
+test('an invoice cannot read as created after it expires when the clocks go back', () => {
+  const createdAt = new Date('2027-10-31T00:50:00Z'); // 03:50, before the change
+  const expiresAt = new Date('2027-10-31T01:10:00Z'); // 03:10, after it
+  assertPaymentError(() => create003({ expiresAt, createdAt }), 'INVALID', 'createdAt');
+  assert.equal(decode(create003({ expiresAt }))[14], '271031031000');
 });
 
 test('unusable dates are rejected', () => {
@@ -157,7 +171,7 @@ test('unusable dates are rejected', () => {
 
 test('options are never ignored silently', () => {
   for (const [key, value] of Object.entries({
-    transfer: 'any', encoding: 'utf-8', category: 'OTHR/OTHR', reference: 'A', display: 'A', editable: [],
+    transfer: 'any', category: 'OTHR/OTHR', reference: 'A', display: 'A', editable: [],
     expiresAt: new Date(), createdAt: new Date(),
   })) {
     assertPaymentError(() => create002({ [key]: value }), 'UNSUPPORTED', key);
@@ -195,6 +209,18 @@ test('text keeps to the characters the standard allows', () => {
     for (const field of ['recipientName', 'purpose', 'display']) {
       assertPaymentError(() => create003({ [field]: `a${char}b` }), 'FORBIDDEN_CHARACTER', field, JSON.stringify(char));
     }
+  }
+});
+
+test('a forbidden character is named by its code point, and shown only if it is visible', () => {
+  for (const [char, name] of [
+    ['\u00a0', 'U+00A0'], ['\u200b', 'U+200B'], ['\u202e', 'U+202E'], ['\ud83d', 'U+D83D'], ['\n', 'U+000A'],
+    ['é', 'U+00E9 "é"'], ['🙏', 'U+1F64F "🙏"'],
+  ] as const) {
+    assert.throws(() => create002({ purpose: `a${char}b` }), {
+      code: 'FORBIDDEN_CHARACTER',
+      message: `purpose has a character the NBU standard does not allow: ${name}`,
+    });
   }
 });
 
@@ -245,10 +271,12 @@ test('the encoded data can have exactly 475 bytes', () => {
 
 test('windows-1251 is marked and fits text that is too long in UTF-8', () => {
   const details = { recipientName: 'ФОП Лукʼян Ґедзь', purpose: 'Послуги №1 '.repeat(18).trim() };
-  assertPaymentError(() => create003(details), 'TOO_LONG');
+  for (const create of [create002, create003]) {
+    assertPaymentError(() => create(details), 'TOO_LONG');
 
-  const fields = decode(create003({ ...details, encoding: 'windows-1251' }), 'windows-1251');
-  assert.equal(fields[2], '2');
-  assert.equal(fields[5], 'ФОП Лук’ян Ґедзь');
-  assert.equal(fields[11], details.purpose);
+    const fields = decode(create({ ...details, encoding: 'windows-1251' }), 'windows-1251');
+    assert.equal(fields[2], '2');
+    assert.equal(fields[5], 'ФОП Лук’ян Ґедзь');
+    assert.equal(fields[11], details.purpose);
+  }
 });
