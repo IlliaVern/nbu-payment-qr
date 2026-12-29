@@ -53,6 +53,7 @@ docs/            # Image for README.md
 - Text can have only characters that exist in Windows-1251, also when it is encoded in UTF-8
 - Data is Base64URL, max 475 bytes, after `https://bank.gov.ua/qr/` (002) or `https://qr.bank.gov.ua/` (003)
 - QR version 10-17, error correction M, or also Q in format 003
+- Printed modules should be at least 0.5 mm, which is a recommendation (annex 1, clause 18)
 - The hryvnia sign on a white circle is mandatory, and the size of the circle depends on the QR version
 
 Format 003 only:

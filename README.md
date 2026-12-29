@@ -72,6 +72,63 @@ createServer((request, response) => {
 }).listen(3000);
 ```
 
+## Recipes
+
+These examples use `link` and `createQrPng` from the [quick start](#quick-start).
+
+### JSON response
+
+```js
+const body = JSON.stringify({
+  link,
+  image: `data:image/png;base64,${createQrPng(link).toString('base64')}`,
+});
+```
+
+A web page can show it with `<img src={image}>`. If the client is on their phone already, show `link` as a button too, because they can't scan their own screen.
+
+### PDF invoice
+
+With [PDFKit](https://pdfkit.org):
+
+```js
+import { createWriteStream } from 'node:fs';
+import PDFDocument from 'pdfkit';
+
+const doc = new PDFDocument();
+doc.pipe(createWriteStream('invoice-12.pdf'));
+
+doc.font('fonts/YourFont.ttf').text('Рахунок №12');
+doc.image(createQrPng(link), { width: 150, link });
+
+doc.end();
+```
+
+Use your own font file with Cyrillic letters, because the fonts built into PDF don't have them. `width` is in points: 150 is about 5 cm. Don't print the code much smaller: the NBU recommends at least 0.5 mm per module, which is 4.7 cm for the largest code.
+
+### Email
+
+With [Nodemailer](https://nodemailer.com):
+
+```js
+import nodemailer from 'nodemailer';
+
+const transport = nodemailer.createTransport(process.env.SMTP_URL);
+
+await transport.sendMail({
+  from: 'billing@example.com',
+  to: 'client@example.com',
+  subject: 'Рахунок №12',
+  html: `
+    <p><a href="${link}">Оплатити в застосунку банку</a></p>
+    <img src="cid:payment-qr" width="300" alt="QR-код для оплати">
+  `,
+  attachments: [{ filename: 'invoice-12.png', content: createQrPng(link), cid: 'payment-qr' }],
+});
+```
+
+Attach the image like this instead of using a `data:` URL or an SVG, because many email apps don't show those.
+
 ## API
 
 ### `createPaymentLink(details): string`
