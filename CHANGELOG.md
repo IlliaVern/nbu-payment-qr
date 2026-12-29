@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org). Before 1.0.0, a minor version can contain breaking changes.
 
-## Unreleased
+## 0.3.0 (2026-12-29)
 
 - `createPaymentLink` accepts `encoding: 'windows-1251'` for format 002 too, which fits about twice as much Cyrillic text. The default is still UTF-8
 - `parsePaymentLink` returns `encoding` for format 002 too. Before, a long link in Windows-1251 could not be created again from the result
